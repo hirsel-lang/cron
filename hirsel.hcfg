@@ -1,6 +1,7 @@
 pkg_v1.Package(
     name: "hirsel.ai/cron",
     version: "1.0.0",
+    min_hirsel: "0.4.4",
     description: Some("Five-field cron schedules: parse, match a civil minute, and find the next UTC run."),
     charge: ChargeV1,
     sources: [("cron.hirsel", "cron")],
