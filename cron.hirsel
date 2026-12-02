@@ -52,18 +52,18 @@ fn next_bit(mask: u64, start: u32) -> Option[u32] {
 // Values above 60 are outside every field. For a step, all such values
 // select just the first entry, so they need no machine-integer conversion.
 fn decimal(b: Bytes, start: u64) -> Result[(u32, u64), Error] {
-    let mut i = start
-    let mut n: u32 = 0
-    while i < list.len(b) && int.is_ascii_digit(b[i]) {
-        if n <= 60 {
-            n = n * 10 + int.widen(b[i] - b'0')
-        }
-        i += 1
+    let mut end = start
+    while end < list.len(b) && int.is_ascii_digit(b[end]) {
+        end += 1
     }
-    if i == start {
-        return Error(CronSyntax(i))
+    if end == start {
+        return Error(CronSyntax(start))
     }
-    Ok((n, i))
+    let n: u32 = match int.parse_decimal_span(b, start, end, 60) {
+        Ok(parsed) => int.narrow(parsed),
+        Error(_) => 61,
+    }
+    Ok((n, end))
 }
 
 fn value(b: Bytes, i: u64, low: u32, high: u32, names: Bytes) -> Result[(u32, u64), Error] {
@@ -171,9 +171,9 @@ pub fn parse(s: String) -> Result[Spec, Error] {
     if !at(b, start, b'@') {
         return parse_fields(b)
     }
-    let mut end = start
-    while end < list.len(b) && !space(b, end) {
-        end += 1
+    let end = match std.list.find_byte2(b, start, list.len(b), b' ', b'\t') {
+        Some(end) => end,
+        None => list.len(b),
     }
     let rest = skip_space(b, end)
     if rest != list.len(b) {
