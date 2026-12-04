@@ -63,7 +63,7 @@ fn day_or_with_impossible_dom() -> Result[(), ()] {
 
 @test
 fn refuses_malformed_fields() -> Result[(), ()] {
-    let invalid: Inline[String, 11] =["* * * *", "* * * * * *", "@reboot", "*/0 * * * *",
+    let invalid: Inline[String, 11] = ["* * * *", "* * * * * *", "@reboot", "*/0 * * * *",
         "9-1 * * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * JUNE *", "* * * * 8",
         "1, * * * *"]
     for s in invalid {
