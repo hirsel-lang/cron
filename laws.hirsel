@@ -15,30 +15,44 @@ fn next(spec: String, after: i64) -> Option[i64] {
 /// When neither day field starts with *, either day field can match.
 @test
 fn croniter_day_or() -> Result[(), ()] {
-    holds(next("0 9 13 * MON", 1739178000) == Some(1739437200) && next("0 9 13 * MON",
-        1739437200) == Some(1739782800), "day-of-month OR day-of-week disagrees with croniter")
+    holds(
+        next("0 9 13 * MON", 1739178000) == Some(1739437200)
+            && next("0 9 13 * MON", 1739437200) == Some(1739782800),
+        "day-of-month OR day-of-week disagrees with croniter",
+    )
 }
 
 @test
 fn croniter_leap_day_and_impossible_date() -> Result[(), ()] {
-    holds(next("0 0 29 FEB *", 3981312000) == Some(4233686400) && next("0 0 30 FEB *",
-        1735689600) == None, "leap day or impossible date disagrees with croniter")
+    holds(
+        next("0 0 29 FEB *", 3981312000) == Some(4233686400)
+            && next("0 0 30 FEB *", 1735689600) == None,
+        "leap day or impossible date disagrees with croniter",
+    )
 }
 
 @test
 fn croniter_year_and_field_rollovers() -> Result[(), ()] {
-    holds(next("0 0 1 JAN *", 1767225599) == Some(1767225600) && next(
-        "1,10-20/5 8-12/2 * jan,Mar Mon-FRI", 1769775600) == Some(1772438460) && next("* * * * *",
-        -61) == Some(-60) && next("30 1,4 * * *", 1738373400) == Some(1738384200) && next(
-        "0 0 * * 7", 1738411200) == Some(1738454400), "a field rollover disagrees with croniter")
+    holds(
+        next("0 0 1 JAN *", 1767225599) == Some(1767225600)
+            && next("1,10-20/5 8-12/2 * jan,Mar Mon-FRI", 1769775600) == Some(1772438460)
+            && next("* * * * *", -61) == Some(-60)
+            && next("30 1,4 * * *", 1738373400) == Some(1738384200)
+            && next("0 0 * * 7", 1738411200) == Some(1738454400),
+        "a field rollover disagrees with croniter",
+    )
 }
 
 @test
 fn croniter_aliases() -> Result[(), ()] {
-    holds(next("@yearly", 1738411200) == Some(1767225600) && next("@monthly", 1738411200) == Some(
-        1740787200) && next("@weekly", 1738411200) == Some(1738454400) && next("@daily",
-        1738411200) == Some(1738454400) && next("@hourly", 1738411200) == Some(1738414800),
-        "an alias disagrees with croniter")
+    holds(
+        next("@yearly", 1738411200) == Some(1767225600)
+            && next("@monthly", 1738411200) == Some(1740787200)
+            && next("@weekly", 1738411200) == Some(1738454400)
+            && next("@daily", 1738411200) == Some(1738454400)
+            && next("@hourly", 1738411200) == Some(1738414800),
+        "an alias disagrees with croniter",
+    )
 }
 
 // 2025-02-02 is Sunday and the second day of the month. */2 starts at day 1.
@@ -48,24 +62,43 @@ fn vixie_star_step() -> Result[(), ()] {
     let spec = result.unwrap(cron.parse("0 0 */2 * SUN,MON"))
     let sunday = option.unwrap(std.time.at(option.unwrap(std.time.date(2025, 2, 2)), 0, 0, 0, 0))
     let monday = option.unwrap(std.time.at(option.unwrap(std.time.date(2025, 2, 3)), 0, 0, 30, 1))
-    holds(!cron.matches(spec, sunday) && cron.matches(spec, monday) && cron.next_after(spec,
-        1738411200) == Some(1738540800),
-        "a starred day field with a step did not require both days")
+    holds(
+        !cron.matches(spec, sunday)
+            && cron.matches(spec, monday)
+            && cron.next_after(spec, 1738411200) == Some(1738540800),
+        "a starred day field with a step did not require both days",
+    )
 }
 
 // February 30 cannot satisfy DOM, but Monday February 3 satisfies DOW.
 @test
 fn day_or_with_impossible_dom() -> Result[(), ()] {
-    holds(next("0 0 30 FEB MON", 1735689600) == Some(1738540800) && next("@yearly", 253402300799) ==
-        None && next("@yearly", -9223372036854775808) == None,
-        "an impossible day of month or an out-of-range input was mishandled")
+    holds(
+        next("0 0 30 FEB MON", 1735689600) == Some(1738540800)
+            && next("@yearly", 253402300799) == None
+            && next("@yearly", -9223372036854775808) == None,
+        "an impossible day of month or an out-of-range input was mishandled",
+    )
 }
 
 @test
 fn refuses_malformed_fields() -> Result[(), ()] {
-    let invalid: Inline[String, 11] = ["* * * *", "* * * * * *", "@reboot", "*/0 * * * *",
-        "9-1 * * * *", "60 * * * *", "* 24 * * *", "* * 0 * *", "* * * JUNE *", "* * * * 8",
-        "1, * * * *"]
+    let invalid: Inline[
+        String,
+        11,
+    ] = [
+        "* * * *",
+        "* * * * * *",
+        "@reboot",
+        "*/0 * * * *",
+        "9-1 * * * *",
+        "60 * * * *",
+        "* 24 * * *",
+        "* * 0 * *",
+        "* * * JUNE *",
+        "* * * * 8",
+        "1, * * * *",
+    ]
     for s in invalid {
         match cron.parse(s) {
             Error(CronSyntax(_)) => {},
