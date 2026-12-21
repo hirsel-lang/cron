@@ -2,7 +2,7 @@ name: Package laws
 on:
   pull_request:
   push:
-    branches: [main, hirsel-0.6]
+    branches: [main]
     tags: ['v*']
   schedule:
     - cron: '0 1 * * *'
