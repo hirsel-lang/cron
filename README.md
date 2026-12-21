@@ -53,8 +53,17 @@ above that size or `CronSyntax` with a byte offset for malformed input.
 `laws.hirsel` checks `next_after` against UTC timestamps from croniter 6.0.0
 (day-of-month OR day-of-week, leap days, impossible dates, field and year
 rollovers, aliases), the Vixie rule for starred day fields with a step, and each
-refusal.
+refusal. It also checks, over 400 seeded random schedules, that `next_after` returns a
+minute that `matches` accepts with no accepted minute before it.
+
+`robfig.hirsel` ports the 96 schedule rows of robfig/cron v3.0.1 `spec_test.go`. 34 are
+searched: activations and next runs, read as UTC, with six-field specs whose seconds
+field is 0 run as five fields. 13 are refused: upstream's invalid specs, and specs with
+`?`, which is not in the crontab grammar. 49 are skipped: 41 TimeZone (TZ=, CRON_TZ= or
+offset start times; the package schedules in UTC), 6 SecondsField (a seconds field other
+than 0) and 2 VixieStarStep (robfig ORs a `*/n` day field with the other day field;
+Vixie cron, which the package follows, ANDs them).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The robfig/cron rows are MIT; see [NOTICES.md](NOTICES.md).

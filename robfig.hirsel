@@ -1,0 +1,133 @@
+// The schedule rows of robfig/cron v3.0.1 (ccba498c397bb90a9c84945bbb0f7af2d72b6309)
+// spec_test.go, MIT, see NOTICES.md. Each row keeps its upstream spec, start time and
+// expectation; the times are read as UTC by std.time. Upstream's six-field TestNext
+// specs whose seconds field is 0 fire on the minute boundary, so the row drops that
+// field and keeps the rest. Every row is searched, refused or skipped:
+// - refused: specs with `?`, which is not in the crontab grammar (POSIX crontab,
+//   Vixie cron), and upstream's own invalid specs.
+// - skipped, SecondsField: a seconds field other than 0; the package schedules minutes.
+// - skipped, TimeZone: TZ= and CRON_TZ= prefixes and fixed-offset start times; the
+//   package schedules in UTC.
+// - skipped, VixieStarStep: a starred day field with a step. Robfig treats `*/n` as
+//   restricted and ORs the day fields; Vixie cron, which the package follows, ANDs them.
+type Robfig =
+    Activates(String, String, bool)
+    | Next(String, String, String)
+    | Refused(String)
+    | Skipped(String)
+
+const ROBFIG_ROWS: u64 = 96
+
+fn utc(s: String) -> i64 {
+    let (t, _) = result.unwrap(std.time.parse_rfc3339(s))
+    std.time.unix_secs(t)
+}
+
+fn robfig_row(k: u64) -> Robfig {
+    match k {
+        // TestActivation
+        0 => Activates("0/15 * * * *", "2012-07-09T15:00:00Z", true),
+        1 => Activates("0/15 * * * *", "2012-07-09T15:45:00Z", true),
+        2 => Activates("0/15 * * * *", "2012-07-09T15:40:00Z", false),
+        3 => Activates("5/15 * * * *", "2012-07-09T15:05:00Z", true),
+        4 => Activates("5/15 * * * *", "2012-07-09T15:20:00Z", true),
+        5 => Activates("5/15 * * * *", "2012-07-09T15:50:00Z", true),
+        6 => Activates("0/15 * * Jul *", "2012-07-15T15:00:00Z", true),
+        7 => Activates("0/15 * * Jun *", "2012-07-15T15:00:00Z", false),
+        8 => Refused("30 08 ? Jul Sun"),
+        9 => Refused("30 08 15 Jul ?"),
+        10 => Refused("30 08 ? Jul Sun"),
+        11 => Refused("30 08 15 Jul ?"),
+        12 => Activates("@hourly", "2012-07-09T15:00:00Z", true),
+        13 => Activates("@hourly", "2012-07-09T15:04:00Z", false),
+        14 => Activates("@daily", "2012-07-09T15:00:00Z", false),
+        15 => Activates("@daily", "2012-07-09T00:00:00Z", true),
+        16 => Activates("@weekly", "2012-07-09T00:00:00Z", false),
+        17 => Activates("@weekly", "2012-07-08T00:00:00Z", true),
+        18 => Activates("@weekly", "2012-07-08T01:00:00Z", false),
+        19 => Activates("@monthly", "2012-07-08T00:00:00Z", false),
+        20 => Activates("@monthly", "2012-07-01T00:00:00Z", true),
+        21 => Activates("* * 1,15 * Sun", "2012-07-15T00:00:00Z", true),
+        22 => Activates("* * 1,15 * Sun", "2012-06-15T00:00:00Z", true),
+        23 => Activates("* * 1,15 * Sun", "2012-08-01T00:00:00Z", true),
+        24 => Skipped("VixieStarStep"),
+        25 => Activates("* * * * Mon", "2012-07-15T00:00:00Z", false),
+        26 => Activates("* * 1,15 * *", "2012-07-09T00:00:00Z", false),
+        27 => Activates("* * 1,15 * *", "2012-07-15T00:00:00Z", true),
+        28 => Activates("* * */2 * Sun", "2012-07-15T00:00:00Z", true),
+        // TestNext, seconds field 0 dropped
+        29 => Next("0/15 * * * *", "2012-07-09T14:45:00Z", "2012-07-09T15:00:00Z"),
+        30 => Next("0/15 * * * *", "2012-07-09T14:59:00Z", "2012-07-09T15:00:00Z"),
+        31 => Next("0/15 * * * *", "2012-07-09T14:59:59Z", "2012-07-09T15:00:00Z"),
+        32 => Next("20-35/15 * * * *", "2012-07-09T15:45:00Z", "2012-07-09T16:20:00Z"),
+        33 => Next("*/15 * * * *", "2012-07-09T23:46:00Z", "2012-07-10T00:00:00Z"),
+        34 => Next("20-35/15 * * * *", "2012-07-09T23:45:00Z", "2012-07-10T00:20:00Z"),
+        35 => Skipped("SecondsField"),
+        36 => Skipped("SecondsField"),
+        37 => Skipped("SecondsField"),
+        38 => Skipped("SecondsField"),
+        39 => Skipped("SecondsField"),
+        40 => Skipped("SecondsField"),
+        41 => Refused("0 0 9 Apr-Oct ?"),
+        42 => Skipped("VixieStarStep"),
+        43 => Next("0 0 */5 Oct Mon", "2012-07-09T23:35:00Z", "2012-10-01T00:00:00Z"),
+        44 => Next("0 0 * Feb Mon", "2012-07-09T23:35:00Z", "2013-02-04T00:00:00Z"),
+        45 => Next("0 0 * Feb Mon/2", "2012-07-09T23:35:00Z", "2013-02-01T00:00:00Z"),
+        46 => Next("* * * * *", "2012-12-31T23:59:45Z", "2013-01-01T00:00:00Z"),
+        47 => Refused("0 0 29 Feb ?"),
+        // 48 to 81: rows 19 to 52 of TestNext, all TZ=, CRON_TZ= or TZ-located
+        82 => Refused("0 0 30 Feb ?"),
+        83 => Refused("0 0 31 Apr ?"),
+        // 84 to 86: rows 55 to 57 of TestNext, TZ-located
+        // TestErrors
+        87 => Refused("xyz"),
+        88 => Refused("60 0 * * *"),
+        89 => Refused("0 60 * * *"),
+        90 => Refused("0 0 * * XYZ"),
+        // 91 to 94: TestNextWithTz, fixed +05:30 start times
+        // TestSlash0NoHang
+        95 => Refused("TZ=America/New_York 15/0 * * * *"),
+        _ => Skipped("TimeZone"),
+    }
+}
+
+fn robfig_holds(row: Robfig) -> Result[(), String] {
+    match row {
+        Activates(spec, at, expected) => {
+            let Ok(parsed) = cron.parse(spec) else {
+                return Error("\(spec) did not parse")
+            }
+            let t = utc(at)
+            if (cron.next_after(parsed, t - 1) == Some(t)) != expected {
+                return Error("\(spec) at \(at) disagrees with robfig/cron")
+            }
+            Ok(())
+        },
+        Next(spec, from, expected) => {
+            let Ok(parsed) = cron.parse(spec) else {
+                return Error("\(spec) did not parse")
+            }
+            if cron.next_after(parsed, utc(from)) != Some(utc(expected)) {
+                return Error("\(spec) after \(from) disagrees with robfig/cron")
+            }
+            Ok(())
+        },
+        Refused(spec) => match cron.parse(spec) {
+            Error(CronSyntax(_)) => Ok(()),
+            _ => Error("\(spec) was not refused"),
+        },
+        Skipped(_) => Ok(()),
+    }
+}
+
+/// Every schedule row of robfig/cron v3.0.1 spec_test.go activates, finds its next run
+/// or is refused as upstream expects, apart from the named unsupported semantics.
+@test
+fn robfig_spec_rows() -> Result[(), ()] {
+    for k in 0u64 .. ROBFIG_ROWS {
+        if let Error(why) = robfig_holds(robfig_row(k)) {
+            fail(why)
+        }
+    }
+    Ok(())
+}

@@ -120,3 +120,70 @@ fn refuses_over_limit() -> Result[(), ()] {
     }
     holds(refused, "a 4097-byte schedule was not refused as too long")
 }
+
+// xorshift64.
+fn rand(mut seed: u64, n: u64) -> u64 {
+    seed ^= seed << 13
+    seed ^= seed >> 7
+    seed ^= seed << 17
+    seed % n
+}
+
+// One field of a random schedule over low..=high: a star, a value, a range, a star or
+// a range with a step, or a two-entry list.
+fn random_field(mut seed: u64, low: u64, high: u64) -> String {
+    let width = high - low + 1
+    let a = low + rand(mut seed, width)
+    let b = a + rand(mut seed, high - a + 1)
+    let step = 1 + rand(mut seed, 7)
+    match rand(mut seed, 6) {
+        0 => "*",
+        1 => "\(a)",
+        2 => "\(a)-\(b)",
+        3 => "*/\(step)",
+        4 => "\(a)-\(b)/\(step)",
+        _ => "\(a),\(b)",
+    }
+}
+
+fn matches_at(spec: cron.Spec, secs: i64) -> bool {
+    let t = option.unwrap(std.time.from_unix(secs, 0))
+    cron.matches(spec, option.unwrap(std.time.civil(t, 0)))
+}
+
+// The minutes scanned after each start. A run further out is checked to match, and the
+// scanned prefix to hold no earlier match.
+const SCAN_MINUTES: i64 = 3000
+
+/// `next_after` returns a minute boundary after its input that `matches` accepts, with no
+/// minute in between that `matches` accepts, over seeded random schedules and starts.
+@test
+fn next_after_is_the_first_match() -> Result[(), ()] {
+    let mut seed = 0x5eedu64
+    for _ in 0u64 .. 400 {
+        let source = "\(random_field(mut seed, 0, 59)) \(random_field(mut seed, 0, 23)) \(random_field(mut seed, 1, 31)) \(random_field(mut seed, 1, 12)) \(random_field(mut seed, 0, 7))"
+        let spec = result.unwrap(cron.parse(source))
+        let offset: i64 = int.narrow(rand(mut seed, 4102444800))
+        let start = offset + random_second(mut seed)
+        let Some(run) = cron.next_after(spec, start) else {
+            continue
+        }
+        if run <= start || run % 60 != 0 || !matches_at(spec, run) {
+            fail("\(source) after \(start): \(run) is not a later matching minute")
+        }
+        let mut minute = start - start % 60 + 60
+        let mut scanned = 0i64
+        while minute < run && scanned < SCAN_MINUTES {
+            if matches_at(spec, minute) {
+                fail("\(source) after \(start): \(minute) matches before \(run)")
+            }
+            minute += 60
+            scanned += 1
+        }
+    }
+    Ok(())
+}
+
+fn random_second(mut seed: u64) -> i64 {
+    int.narrow(rand(mut seed, 60))
+}
