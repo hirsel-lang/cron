@@ -31,6 +31,16 @@ fn croniter_leap_day_and_impossible_date() -> Result[(), ()] {
     )
 }
 
+// Sunday February 29 falls in 2088 and next in 2128, since 2100 is not a leap year. A
+// weekday field that begins with * requires both day fields.
+@test
+fn leap_sunday_across_2100() -> Result[(), ()] {
+    holds(
+        next("0 0 29 2 */7", 3728851200) == Some(4991068800),
+        "a 40-year gap between runs was missed",
+    )
+}
+
 @test
 fn croniter_year_and_field_rollovers() -> Result[(), ()] {
     holds(

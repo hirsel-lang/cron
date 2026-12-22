@@ -43,6 +43,15 @@ at most 4801 months and up to 31 dates per visited month. `None` means no
 occurrence within the supported calendar or an input outside `std.time`'s
 years 0–9999.
 
+## Local time
+
+The package holds no time zone data. For a schedule in local time, pass `matches` the
+civil time at the offset in force. To search, call
+`next_after(spec, t + offset) - offset`, with the offset in seconds. If the result is at
+or after the next offset change, search again from one second before the change with the
+new offset. A local minute that the clocks skip never runs, and one that they repeat
+runs twice.
+
 ## Limits
 
 The parser accepts up to 4096 bytes with no nesting. It returns `CronTooLong`
@@ -56,14 +65,18 @@ rollovers, aliases), the Vixie rule for starred day fields with a step, and each
 refusal. It also checks, over 400 seeded random schedules, that `next_after` returns a
 minute that `matches` accepts with no accepted minute before it.
 
-`robfig.hirsel` ports the 96 schedule rows of robfig/cron v3.0.1 `spec_test.go`. 34 are
-searched: activations and next runs, read as UTC, with six-field specs whose seconds
-field is 0 run as five fields. 13 are refused: upstream's invalid specs, and specs with
-`?`, which is not in the crontab grammar. 49 are skipped: 41 TimeZone (TZ=, CRON_TZ= or
-offset start times; the package schedules in UTC), 6 SecondsField (a seconds field other
-than 0) and 2 VixieStarStep (robfig ORs a `*/n` day field with the other day field;
-Vixie cron, which the package follows, ANDs them).
+`robfig.hirsel` ports the 96 schedule rows of robfig/cron v3.0.1 `spec_test.go`. 61 are
+searched: activations and next runs, with six-field specs whose seconds field is 0 run
+as five fields. 27 of them are zoned, through both daylight-saving changes. 13 are
+refused: upstream's invalid specs, and specs with `?`, which is not in the crontab
+grammar. 22 are skipped: 14 Repeat (an earlier row with its zone written another way), 6
+SecondsField (a seconds field other than 0) and 2 VixieStarStep (robfig ORs a `*/n` day
+field with the other day field; Vixie cron, which the package follows, ANDs them).
+
+`croniter.hirsel` ports the month-end, leap-year, day-field and daylight-saving cases of
+croniter 6.0.0's `test_croniter.py`, and names what it leaves out. Zoned rows check
+`matches` minute by minute and the `next_after` search above against the same answer.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The robfig/cron rows are MIT; see [NOTICES.md](NOTICES.md).
+MIT. See [LICENSE](LICENSE). The robfig/cron and croniter rows are MIT; see [NOTICES.md](NOTICES.md).

@@ -2,17 +2,19 @@
 // spec_test.go, MIT, see NOTICES.md. Each row keeps its upstream spec, start time and
 // expectation; the times are read as UTC by std.time. Upstream's six-field TestNext
 // specs whose seconds field is 0 fire on the minute boundary, so the row drops that
-// field and keeps the rest. Every row is searched, refused or skipped:
+// field and keeps the rest. Zoned rows name their zone in the row instead of a TZ=
+// prefix, and write upstream's `?` as `*`. Every row is searched, refused or skipped:
 // - refused: specs with `?`, which is not in the crontab grammar (POSIX crontab,
 //   Vixie cron), and upstream's own invalid specs.
 // - skipped, SecondsField: a seconds field other than 0; the package schedules minutes.
-// - skipped, TimeZone: TZ= and CRON_TZ= prefixes and fixed-offset start times; the
-//   package schedules in UTC.
+// - skipped, Repeat: the same spec and times as an earlier row, with the zone named by
+//   CRON_TZ= or beside the start time instead of TZ=.
 // - skipped, VixieStarStep: a starred day field with a step. Robfig treats `*/n` as
 //   restricted and ORs the day fields; Vixie cron, which the package follows, ANDs them.
 type Robfig =
     Activates(String, String, bool)
     | Next(String, String, String)
+    | NextIn(Zone, String, String, String)
     | Refused(String)
     | Skipped(String)
 
@@ -75,19 +77,183 @@ fn robfig_row(k: u64) -> Robfig {
         45 => Next("0 0 * Feb Mon/2", "2012-07-09T23:35:00Z", "2013-02-01T00:00:00Z"),
         46 => Next("* * * * *", "2012-12-31T23:59:45Z", "2013-01-01T00:00:00Z"),
         47 => Refused("0 0 29 Feb ?"),
-        // 48 to 81: rows 19 to 52 of TestNext, all TZ=, CRON_TZ= or TZ-located
+        // New York: 02:00 to 03:00 is missing on 2012-03-11, 01:00 to 02:00 repeats on 2012-11-04
+        48 => NextIn(
+            NewYork,
+            "30 2 11 Mar *",
+            "2012-03-11T00:00:00-05:00",
+            "2013-03-11T02:30:00-04:00",
+        ),
+        49 => NextIn(
+            NewYork,
+            "0 * * * *",
+            "2012-03-11T00:00:00-05:00",
+            "2012-03-11T01:00:00-05:00",
+        ),
+        50 => NextIn(
+            NewYork,
+            "0 * * * *",
+            "2012-03-11T01:00:00-05:00",
+            "2012-03-11T03:00:00-04:00",
+        ),
+        51 => NextIn(
+            NewYork,
+            "0 * * * *",
+            "2012-03-11T03:00:00-04:00",
+            "2012-03-11T04:00:00-04:00",
+        ),
+        52 => NextIn(
+            NewYork,
+            "0 * * * *",
+            "2012-03-11T04:00:00-04:00",
+            "2012-03-11T05:00:00-04:00",
+        ),
+        53 | 54 | 55 | 56 => Skipped("Repeat"),
+        57 => NextIn(
+            NewYork,
+            "0 1 * * *",
+            "2012-03-11T00:00:00-05:00",
+            "2012-03-11T01:00:00-05:00",
+        ),
+        58 => NextIn(
+            NewYork,
+            "0 1 * * *",
+            "2012-03-11T01:00:00-05:00",
+            "2012-03-12T01:00:00-04:00",
+        ),
+        59 => NextIn(
+            NewYork,
+            "0 2 * * *",
+            "2012-03-11T00:00:00-05:00",
+            "2012-03-12T02:00:00-04:00",
+        ),
+        60 => NextIn(
+            NewYork,
+            "30 2 04 Nov *",
+            "2012-11-04T00:00:00-04:00",
+            "2012-11-04T02:30:00-05:00",
+        ),
+        61 => NextIn(
+            NewYork,
+            "30 1 04 Nov *",
+            "2012-11-04T01:45:00-04:00",
+            "2012-11-04T01:30:00-05:00",
+        ),
+        62 => NextIn(
+            NewYork,
+            "0 * * * *",
+            "2012-11-04T00:00:00-04:00",
+            "2012-11-04T01:00:00-04:00",
+        ),
+        63 => NextIn(
+            NewYork,
+            "0 * * * *",
+            "2012-11-04T01:00:00-04:00",
+            "2012-11-04T01:00:00-05:00",
+        ),
+        64 => NextIn(
+            NewYork,
+            "0 * * * *",
+            "2012-11-04T01:00:00-05:00",
+            "2012-11-04T02:00:00-05:00",
+        ),
+        65 => NextIn(
+            NewYork,
+            "0 1 * * *",
+            "2012-11-04T00:00:00-04:00",
+            "2012-11-04T01:00:00-04:00",
+        ),
+        66 => NextIn(
+            NewYork,
+            "0 1 * * *",
+            "2012-11-04T01:00:00-04:00",
+            "2012-11-04T01:00:00-05:00",
+        ),
+        67 => NextIn(
+            NewYork,
+            "0 1 * * *",
+            "2012-11-04T01:00:00-05:00",
+            "2012-11-05T01:00:00-05:00",
+        ),
+        68 => NextIn(
+            NewYork,
+            "0 2 * * *",
+            "2012-11-04T00:00:00-04:00",
+            "2012-11-04T02:00:00-05:00",
+        ),
+        69 => NextIn(
+            NewYork,
+            "0 2 * * *",
+            "2012-11-04T02:00:00-05:00",
+            "2012-11-05T02:00:00-05:00",
+        ),
+        70 => NextIn(
+            NewYork,
+            "0 3 * * *",
+            "2012-11-04T00:00:00-04:00",
+            "2012-11-04T03:00:00-05:00",
+        ),
+        71 => NextIn(
+            NewYork,
+            "0 3 * * *",
+            "2012-11-04T03:00:00-05:00",
+            "2012-11-05T03:00:00-05:00",
+        ),
+        72 | 73 | 74 | 75 | 76 | 77 | 78 | 79 | 80 | 81 => Skipped("Repeat"),
         82 => Refused("0 0 30 Feb ?"),
         83 => Refused("0 0 31 Apr ?"),
-        // 84 to 86: rows 55 to 57 of TestNext, TZ-located
+        84 => NextIn(
+            NewYork,
+            "0 3 3 * *",
+            "2012-11-04T00:00:00-04:00",
+            "2012-12-03T03:00:00-05:00",
+        ),
+        // Midnight is missing on 2018-11-04 in Sao Paulo
+        85 => NextIn(
+            SaoPaulo,
+            "0 9 10 * *",
+            "2018-10-17T05:00:00-04:00",
+            "2018-11-10T06:00:00-05:00",
+        ),
+        86 => NextIn(
+            SaoPaulo,
+            "0 9 22 * *",
+            "2018-02-14T05:00:00-05:00",
+            "2018-02-22T07:00:00-05:00",
+        ),
         // TestErrors
         87 => Refused("xyz"),
         88 => Refused("60 0 * * *"),
         89 => Refused("0 60 * * *"),
         90 => Refused("0 0 * * XYZ"),
-        // 91 to 94: TestNextWithTz, fixed +05:30 start times
+        // TestNextWithTz
+        91 => NextIn(
+            India,
+            "14 14 * * *",
+            "2016-01-03T13:09:03+05:30",
+            "2016-01-03T14:14:00+05:30",
+        ),
+        92 => NextIn(
+            India,
+            "14 14 * * *",
+            "2016-01-03T04:09:03+05:30",
+            "2016-01-03T14:14:00+05:30",
+        ),
+        93 => NextIn(
+            India,
+            "14 14 * * *",
+            "2016-01-03T14:09:03+05:30",
+            "2016-01-03T14:14:00+05:30",
+        ),
+        94 => NextIn(
+            India,
+            "14 14 * * *",
+            "2016-01-03T14:00:00+05:30",
+            "2016-01-03T14:14:00+05:30",
+        ),
         // TestSlash0NoHang
         95 => Refused("TZ=America/New_York 15/0 * * * *"),
-        _ => Skipped("TimeZone"),
+        _ => Refused("no such row"),
     }
 }
 
@@ -112,6 +278,7 @@ fn robfig_holds(row: Robfig) -> Result[(), String] {
             }
             Ok(())
         },
+        NextIn(zone, spec, from, expected) => zoned_holds(zone, spec, from, expected),
         Refused(spec) => match cron.parse(spec) {
             Error(CronSyntax(_)) => Ok(()),
             _ => Error("\(spec) was not refused"),

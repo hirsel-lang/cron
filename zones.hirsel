@@ -1,0 +1,96 @@
+// Local-time schedules through the public API. `matches` reads the civil time each
+// offset gives, so a local minute that the clocks skip never matches and one that they
+// repeat matches twice. The offset changes are those of the IANA time zone database.
+type Zone = Utc | NewYork | SaoPaulo | India | Warsaw | Adelaide
+
+// The offset in minutes in force at `secs` and the instant it ends, over the years the rows use.
+fn period(zone: Zone, secs: i64) -> (i32, i64) {
+    match zone {
+        NewYork => {
+            if secs < utc("2012-03-11T07:00:00Z") {
+                (-300, utc("2012-03-11T07:00:00Z"))
+            } else if secs < utc("2012-11-04T06:00:00Z") {
+                (-240, utc("2012-11-04T06:00:00Z"))
+            } else if secs < utc("2013-03-10T07:00:00Z") {
+                (-300, utc("2013-03-10T07:00:00Z"))
+            } else {
+                (-240, utc("2013-11-03T06:00:00Z"))
+            }
+        },
+        SaoPaulo => {
+            if secs < utc("2018-02-18T02:00:00Z") {
+                (-120, utc("2018-02-18T02:00:00Z"))
+            } else if secs < utc("2018-11-04T03:00:00Z") {
+                (-180, utc("2018-11-04T03:00:00Z"))
+            } else {
+                (-120, utc("2019-02-17T02:00:00Z"))
+            }
+        },
+        Utc => (0, int.I64_MAX),
+        India => (330, int.I64_MAX),
+        Warsaw => {
+            if secs < utc("2017-03-26T01:00:00Z") {
+                (60, utc("2017-03-26T01:00:00Z"))
+            } else if secs < utc("2017-10-29T01:00:00Z") {
+                (120, utc("2017-10-29T01:00:00Z"))
+            } else {
+                (60, utc("2018-03-25T01:00:00Z"))
+            }
+        },
+        Adelaide => {
+            if secs < utc("2020-04-04T16:30:00Z") {
+                (630, utc("2020-04-04T16:30:00Z"))
+            } else {
+                (570, utc("2020-10-03T16:30:00Z"))
+            }
+        },
+    }
+}
+
+// Searches each offset period with next_after, as the README describes.
+fn next_in(zone: Zone, spec: cron.Spec, after: i64) -> Option[i64] {
+    let mut from = after
+    let mut at = after
+    for _ in 0u64 .. 4 {
+        let (offset, end) = period(zone, at)
+        let shift: i64 = int.widen(offset * 60)
+        let run = cron.next_after(spec, from + shift)? - shift
+        if run < end {
+            return Some(run)
+        }
+        from = end - 1
+        at = end
+    }
+    None
+}
+
+// The first minute up to `last` whose local civil time `matches` accepts.
+fn first_match_in(zone: Zone, spec: cron.Spec, after: i64, last: i64) -> Option[i64] {
+    let mut minute = after - after % 60 + 60
+    while minute <= last {
+        let (offset, end) = period(zone, minute)
+        while minute <= last && minute < end {
+            let t = option.unwrap(std.time.from_unix(minute, 0))
+            if cron.matches(spec, option.unwrap(std.time.civil(t, offset))) {
+                return Some(minute)
+            }
+            minute += 60
+        }
+    }
+    None
+}
+
+fn zoned_holds(zone: Zone, source: String, from: String, expected: String) -> Result[(), String] {
+    let Ok(spec) = cron.parse(source) else {
+        return Error("\(source) did not parse")
+    }
+    let after = utc(from)
+    let run = utc(expected)
+    if first_match_in(zone, spec, after, run) != Some(run) {
+        return Error("\(source) after \(from): matches disagrees with \(expected)")
+    }
+    if next_in(zone, spec, after) != Some(run) {
+        return Error("\(source) after \(from): next_after disagrees with \(expected)")
+    }
+    Ok(())
+}

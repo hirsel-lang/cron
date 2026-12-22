@@ -21,13 +21,15 @@ jobs:
     with:
       required: |
         hirsel.ai/cron@1/laws/croniter_aliases
+        hirsel.ai/cron@1/laws/croniter_calendar_rows
         hirsel.ai/cron@1/laws/croniter_day_or
         hirsel.ai/cron@1/laws/croniter_leap_day_and_impossible_date
         hirsel.ai/cron@1/laws/croniter_year_and_field_rollovers
-        hirsel.ai/cron@1/laws/robfig_spec_rows
         hirsel.ai/cron@1/laws/day_or_with_impossible_dom
+        hirsel.ai/cron@1/laws/leap_sunday_across_2100
         hirsel.ai/cron@1/laws/next_after_is_the_first_match
         hirsel.ai/cron@1/laws/refuses_malformed_fields
         hirsel.ai/cron@1/laws/refuses_over_limit
+        hirsel.ai/cron@1/laws/robfig_spec_rows
         hirsel.ai/cron@1/laws/vixie_star_step
-      floors: '{".": 10}'
+      floors: '{".": 12}'
