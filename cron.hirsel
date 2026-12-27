@@ -21,17 +21,10 @@ const DAY_SECONDS: i64 = 86400
 
 const CYCLE_SECONDS: i64 = 146097 * DAY_SECONDS
 
-fn at(b: Bytes, i: u64, c: u8) -> bool {
-    i < list.len(b) && b[i] == c
-}
-
-fn space(b: Bytes, i: u64) -> bool {
-    at(b, i, b' ') || at(b, i, b'\t')
-}
-
 fn skip_space(b: Bytes, start: u64) -> u64 {
     let mut i = start
-    while space(b, i) {
+    let len = list.len(b)
+    while i < len && (b[i] == b' ' || b[i] == b'\t') {
         i += 1
     }
     i
@@ -58,29 +51,38 @@ fn next_bit(mask: u64, start: u32) -> Option[u32] {
 // Values above 60 are outside every field. For a step, all such values
 // select just the first entry, so they need no machine-integer conversion.
 fn decimal(b: Bytes, start: u64) -> Result[(u32, u64), Error] {
+    let len = list.len(b)
     let mut end = start
-    while end < list.len(b) && int.is_ascii_digit(b[end]) {
+    let mut n: u32 = 0
+    while end < len {
+        let c = b[end]
+        if c < b'0' || c > b'9' {
+            break
+        }
+        if n <= 60 {
+            n = n * 10 + int.widen(c - b'0')
+            if n > 60 {
+                n = 61
+            }
+        }
         end += 1
     }
     if end == start {
         return Error(CronSyntax(start))
     }
-    let n: u32 = match int.parse_decimal_span(b, start, end, 60) {
-        Ok(parsed) => int.narrow(parsed),
-        Error(_) => 61,
-    }
     Ok((n, end))
 }
 
 fn value(b: Bytes, i: u64, low: u32, high: u32, names: Bytes) -> Result[(u32, u64), Error] {
-    if i < list.len(b) && int.is_ascii_digit(b[i]) {
+    let len = list.len(b)
+    if i < len && b[i] >= b'0' && b[i] <= b'9' {
         let (n, end) = decimal(b, i)?
         if n < low || n > high {
             return Error(CronSyntax(i))
         }
         return Ok((n, end))
     }
-    if i + 3 <= list.len(b) {
+    if i + 3 <= len {
         for j in 0 .. list.len(names) / 3 {
             let k = j * 3
             if int.to_ascii_lower(b[i]) == names[k]
@@ -94,7 +96,8 @@ fn value(b: Bytes, i: u64, low: u32, high: u32, names: Bytes) -> Result[(u32, u6
 }
 
 fn entry(b: Bytes, start: u64, low: u32, high: u32, names: Bytes) -> Result[(u64, u64), Error] {
-    let star = at(b, start, b'*')
+    let len = list.len(b)
+    let star = start < len && b[start] == b'*'
     let (first, after_first) = if star {
         (low, start + 1)
     } else {
@@ -104,24 +107,29 @@ fn entry(b: Bytes, start: u64, low: u32, high: u32, names: Bytes) -> Result[(u64
     let mut last = first
     if star {
         last = high
-    } else if at(b, i, b'-') {
+    } else if i < len && b[i] == b'-' {
         let (end_value, end_pos) = value(b, i + 1, low, high, names)?
         if end_value < first {
             return Error(CronSyntax(i + 1))
         }
         last = end_value
         i = end_pos
-    } else if at(b, i, b'/') {
+    } else if i < len && b[i] == b'/' {
         last = high
     }
     let mut step: u32 = 1
-    if at(b, i, b'/') {
+    if i < len && b[i] == b'/' {
         let (n, end) = decimal(b, i + 1)?
         if n == 0 {
             return Error(CronSyntax(i + 1))
         }
         step = n
         i = end
+    }
+    if step == 1 {
+        let span: u64 = int.widen(last - first)
+        let shift: u64 = int.widen(first)
+        return Ok(((0xffffffffffffffffu64 >> (63 - span)) << shift, i))
     }
     let mut mask: u64 = 0
     let mut n = first
@@ -139,16 +147,18 @@ fn field(
     high: u32,
     names: String,
 ) -> Result[(u64, u64, bool), Error] {
+    let len = list.len(b)
     let mut i = skip_space(b, start)
-    let star = at(b, i, b'*')
+    let star = i < len && b[i] == b'*'
     let mut mask: u64 = 0
+    let name_bytes = string.as_bytes(names)
     loop {
-        let (bits, end) = entry(b, i, low, high, string.as_bytes(names))?
+        let (bits, end) = entry(b, i, low, high, name_bytes)?
         mask |= bits
-        if at(b, end, b',') {
-            i = end + 1
-        } else if end == list.len(b) || space(b, end) {
+        if end == len || b[end] == b' ' || b[end] == b'\t' {
             return Ok((mask, end, star))
+        } else if b[end] == b',' {
+            i = end + 1
         } else {
             return Error(CronSyntax(end))
         }
@@ -180,7 +190,7 @@ pub fn parse(s: String) -> Result[Spec, Error] {
     }
     let b = string.as_bytes(s)
     let start = skip_space(b, 0)
-    if !at(b, start, b'@') {
+    if start >= list.len(b) || b[start] != b'@' {
         return parse_fields(b)
     }
     let end = match std.list.find_byte2(b, start, list.len(b), b' ', b'\t') {
