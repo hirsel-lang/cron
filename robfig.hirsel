@@ -281,7 +281,8 @@ fn robfig_holds(row: Robfig) -> Result[(), String] {
         NextIn(zone, spec, from, expected) => zoned_holds(zone, spec, from, expected),
         Refused(spec) => match cron.parse(spec) {
             Error(CronSyntax(_)) => Ok(()),
-            _ => Error("\(spec) was not refused"),
+            Ok(..)
+                | Error(cron.CronSyntax(..) | cron.CronTooLong) => Error("\(spec) was not refused"),
         },
         Skipped(_) => Ok(()),
     }

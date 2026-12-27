@@ -112,7 +112,10 @@ fn refuses_malformed_fields() -> Result[(), ()] {
     for s in invalid {
         match cron.parse(s) {
             Error(CronSyntax(_)) => {},
-            _ => fail("a malformed schedule parsed"),
+            Ok(..)
+                | Error(
+                    cron.CronSyntax(..) | cron.CronTooLong,
+                ) => fail("a malformed schedule parsed"),
         }
     }
     Ok(())
@@ -126,7 +129,7 @@ fn refuses_over_limit() -> Result[(), ()] {
     }
     let refused = match cron.parse(s) {
         Error(CronTooLong) => true,
-        _ => false,
+        Ok(..) | Error(cron.CronSyntax(..) | cron.CronTooLong) => false,
     }
     holds(refused, "a 4097-byte schedule was not refused as too long")
 }
