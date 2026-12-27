@@ -252,27 +252,70 @@ fn clock_at_or_after(spec: Spec, minute_of_day: i64) -> Option[i64] {
     Some(int.widen(hour * 3600 + int.trailing_zeros(spec.minutes) * 60))
 }
 
-fn search_month(spec: Spec, year: u16, month: u8, start_day: u8, first: i64) -> Option[i64] {
-    let mut day: u32 = int.widen(start_day)
-    while day <= 31 {
-        if !spec.either_day {
-            day = next_bit(spec.days, day)?
-        }
-        let date = std.time.date(year, month, int.narrow(day))?
-        if day_matches(spec, date) {
-            let midnight = std.time.days(date) * DAY_SECONDS
-            let minute = if first > midnight {
-                (first - midnight) / 60
-            } else {
-                0
-            }
-            if let Some(clock) = clock_at_or_after(spec, minute) {
-                return Some(midnight + clock)
-            }
-        }
-        day += 1
+fn leap_day(year: u16) -> i64 {
+    if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) {
+        1
+    } else {
+        0
     }
-    None
+}
+
+fn month_len(month: u32, leap: i64) -> u64 {
+    let shift: u64 = int.widen(month)
+    if month == 2 {
+        28 + int.narrow(leap)
+    } else {
+        31 - ((0xa50u64 >> shift) & 1)
+    }
+}
+
+fn days_before_month(month: u32, leap: i64) -> i64 {
+    let base: i64 = int.widen((367 * month - 362) / 12)
+    if month <= 2 {
+        base
+    } else {
+        base - 2 + leap
+    }
+}
+
+fn search_month(
+    spec: Spec,
+    valid_days: u64,
+    dom: u64,
+    month_epoch: i64,
+    start_day: u8,
+    first: i64,
+) -> Option[i64] {
+    let allowed = if spec.weekdays == 127 {
+        if spec.either_day {
+            valid_days
+        } else {
+            dom
+        }
+    } else {
+        let wd_shift: u64 = int.narrow(month_epoch + 719534) % 7
+        let rot = ((spec.weekdays >> wd_shift) | (spec.weekdays << (7 - wd_shift))) & 127
+        let dow_days = rot * 0x20408102u64
+        if spec.either_day {
+            dom | (dow_days & valid_days)
+        } else {
+            dom & dow_days
+        }
+    }
+    let mut day = next_bit(allowed, int.widen(start_day))?
+    loop {
+        let day_offset: i64 = int.widen(day - 1)
+        let midnight = (month_epoch + day_offset) * DAY_SECONDS
+        let minute = if first > midnight {
+            (first - midnight) / 60
+        } else {
+            0
+        }
+        if let Some(clock) = clock_at_or_after(spec, minute) {
+            return Some(midnight + clock)
+        }
+        day = next_bit(allowed, day + 1)?
+    }
 }
 
 /// Finds the first scheduled UTC minute boundary strictly after unix_secs.
@@ -281,34 +324,48 @@ fn search_month(spec: Spec, year: u16, month: u8, start_day: u8, first: i64) -> 
 /// 400 years. Visits at most 4801 months, with at most 31 day checks per month.
 /// Uses bit scans for allowed months, hours and minutes. Alloc: nothing.
 pub fn next_after(spec: Spec, unix_secs: i64) -> Option[i64] {
-    let now = std.time.civil(std.time.from_unix(unix_secs, 0)?, 0)?
-    let second: i64 = int.widen(std.time.second(now))
-    let first = unix_secs + 60 - second
-    let start = std.time.date_of(std.time.civil(std.time.from_unix(first, 0)?, 0)?)
+    let _ = std.time.from_unix(unix_secs, 0)?
+    let first = (int.div_floor(unix_secs, 60) + 1) * 60
+    let _ = std.time.from_unix(first, 0)?
+    let start_epoch = int.div_floor(first, DAY_SECONDS)
+    let start = std.time.from_days(start_epoch)?
     let initial_year = std.time.year(start)
     let initial_month: u32 = int.widen(std.time.month(start))
+    let initial_day = std.time.day(start)
+    let initial_day_offset: i64 = int.widen(initial_day - 1)
+    let initial_month_offset = days_before_month(initial_month, leap_day(initial_year))
+    let mut year_epoch = start_epoch - initial_month_offset - initial_day_offset
     let mut month = initial_month
     for year in initial_year .. initial_year + 401 {
         if year > 9999 {
             break
         }
+        let leap = leap_day(year)
         while let Some(allowed) = next_bit(spec.months, month) {
             if year == initial_year + 400 && allowed > initial_month {
                 return None
             }
-            let day = if year == initial_year && allowed == initial_month {
-                std.time.day(start)
-            } else {
-                1
-            }
-            if let Some(candidate) = search_month(spec, year, int.narrow(allowed), day, first) {
-                if candidate < first + CYCLE_SECONDS {
-                    return Some(candidate)
+            let valid_days = ((1u64 << month_len(allowed, leap)) - 1) << 1
+            let dom = spec.days & valid_days
+            if spec.either_day || dom != 0 {
+                let day = if year == initial_year && allowed == initial_month {
+                    initial_day
+                } else {
+                    1
                 }
-                return None
+                let month_epoch = year_epoch + days_before_month(allowed, leap)
+                if let Some(
+                    candidate,
+                ) = search_month(spec, valid_days, dom, month_epoch, day, first) {
+                    if candidate < first + CYCLE_SECONDS {
+                        return Some(candidate)
+                    }
+                    return None
+                }
             }
             month = allowed + 1
         }
+        year_epoch += 365 + leap
         month = 1
     }
     None
