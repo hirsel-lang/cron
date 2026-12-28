@@ -202,18 +202,13 @@ pub fn parse(s: String) -> Result[Spec, Error] {
         return Error(CronSyntax(rest))
     }
     let alias = string.slice(s, start, end)
-    let expanded = if alias == "@yearly" {
-        "0 0 1 1 *"
-    } else if alias == "@monthly" {
-        "0 0 1 * *"
-    } else if alias == "@weekly" {
-        "0 0 * * 0"
-    } else if alias == "@daily" {
-        "0 0 * * *"
-    } else if alias == "@hourly" {
-        "0 * * * *"
-    } else {
-        return Error(CronSyntax(start))
+    let expanded = match alias {
+        "@yearly" => "0 0 1 1 *",
+        "@monthly" => "0 0 1 * *",
+        "@weekly" => "0 0 * * 0",
+        "@daily" => "0 0 * * *",
+        "@hourly" => "0 * * * *",
+        _ => return Error(CronSyntax(start)),
     }
     parse_fields(string.as_bytes(expanded))
 }
