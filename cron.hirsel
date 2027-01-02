@@ -56,7 +56,7 @@ fn decimal(b: Bytes, start: u64) -> Result[(u32, u64), Error] {
     let mut n: u32 = 0
     while end < len {
         let c = b[end]
-        if c < b'0' || c > b'9' {
+        if !int.is_ascii_digit(c) {
             break
         }
         if n <= 60 {
@@ -75,7 +75,7 @@ fn decimal(b: Bytes, start: u64) -> Result[(u32, u64), Error] {
 
 fn value(b: Bytes, i: u64, low: u32, high: u32, names: Bytes) -> Result[(u32, u64), Error] {
     let len = list.len(b)
-    if i < len && b[i] >= b'0' && b[i] <= b'9' {
+    if i < len && int.is_ascii_digit(b[i]) {
         let (n, end) = decimal(b, i)?
         if n < low || n > high {
             return Error(CronSyntax(i))
@@ -214,15 +214,7 @@ pub fn parse(s: String) -> Result[Spec, Error] {
 }
 
 fn day_matches(spec: Spec, date: std.time.Date) -> bool {
-    let weekday: u8 = match std.time.weekday(date) {
-        Sunday => 0,
-        Monday => 1,
-        Tuesday => 2,
-        Wednesday => 3,
-        Thursday => 4,
-        Friday => 5,
-        Saturday => 6,
-    }
+    let weekday = std.time.weekday_iso(std.time.weekday(date)) % 7
     let dom = contains(spec.days, std.time.day(date))
     let dow = contains(spec.weekdays, weekday)
     if spec.either_day {

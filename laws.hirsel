@@ -200,3 +200,110 @@ fn next_after_is_the_first_match() -> Result[(), ()] {
 fn random_second(mut seed: u64) -> i64 {
     int.narrow(rand(mut seed, 60))
 }
+
+fn gen_cron_source() -> std.prop.Gen[String] {
+    std.prop.make(
+        fn(mut s: std.prop.Source) -> String nowait {
+            let mut seed = std.prop.word(mut s)
+            if seed == 0 {
+                seed = 1
+            }
+            "\(random_field(mut seed, 0, 59)) \(random_field(mut seed, 0, 23)) \(random_field(mut seed, 1, 31)) \(random_field(mut seed, 1, 12)) \(random_field(mut seed, 0, 7))"
+        },
+        fn(src: String, mut out: String) nowait {
+            string.push(mut out, src)
+        },
+    )
+}
+
+/// Pre-1970 negative UTC timestamps (down to 0001-01-01T00:00:00Z) agree with
+/// `matches` and never skip an earlier matching minute.
+@test
+fn prop_pre_1970_negative_timestamps() {
+    let mut cfg = std.prop.config()
+    cfg.seed = 0xc40a_1970_0001u64
+    cfg.cases = 160
+    let gen = std.prop.pair(gen_cron_source(), std.prop.i64_in(-62135596800, -1))
+    assert(
+        std.prop.check(
+            cfg,
+            gen,
+            fn(input: (String, i64)) -> Result[(), String] nowait {
+                let (source, start) = input
+                let Ok(spec) = cron.parse(source) else {
+                    return Error("generated schedule failed to parse")
+                }
+                let Some(run) = cron.next_after(spec, start) else {
+                    return Ok(())
+                }
+                if run <= start || run % 60 != 0 || !matches_at(spec, run) {
+                    return Error("next_after returned invalid pre-1970 match")
+                }
+                let mut minute = (int.div_floor(start, 60) + 1) * 60
+                let mut scanned = 0i64
+                while minute < run && scanned < 2000 {
+                    if matches_at(spec, minute) {
+                        return Error("earlier pre-1970 matching minute was skipped")
+                    }
+                    minute += 60
+                    scanned += 1
+                }
+                Ok(())
+            },
+        )
+            == Ok(()),
+    )
+}
+
+/// Year-9999 boundary timestamps (9999-12-30..9999-12-31T23:59:59Z and beyond)
+/// never overflow or trap, return None past year 9999, and agree with `matches`.
+@test
+fn prop_year_9999_boundary() {
+    let max_valid: i64 = 253402300799
+    let min_window: i64 = 253402128000
+    let mut cfg = std.prop.config()
+    cfg.seed = 0xc40a_9999_0002u64
+    cfg.cases = 160
+    let gen = std.prop.pair(gen_cron_source(), std.prop.i64_in(min_window, max_valid + 120))
+    assert(
+        std.prop.check(
+            cfg,
+            gen,
+            fn(input: (String, i64)) -> Result[(), String] nowait {
+                let (source, start) = input
+                let Ok(spec) = cron.parse(source) else {
+                    return Error("generated schedule failed to parse")
+                }
+                let res = cron.next_after(spec, start)
+                if start >= max_valid - 59 {
+                    if option.is_some(res) {
+                        return Error("expected None at or past 9999-12-31T23:59Z")
+                    }
+                    return Ok(())
+                }
+                let Some(run) = res else {
+                    let mut minute = (int.div_floor(start, 60) + 1) * 60
+                    while minute <= max_valid {
+                        if matches_at(spec, minute) {
+                            return Error("returned None despite remaining 9999 match")
+                        }
+                        minute += 60
+                    }
+                    return Ok(())
+                }
+                if run <= start || run > max_valid || run % 60 != 0 || !matches_at(spec, run) {
+                    return Error("invalid year-9999 match")
+                }
+                let mut minute = (int.div_floor(start, 60) + 1) * 60
+                while minute < run {
+                    if matches_at(spec, minute) {
+                        return Error("earlier year-9999 matching minute was skipped")
+                    }
+                    minute += 60
+                }
+                Ok(())
+            },
+        )
+            == Ok(()),
+    )
+}
